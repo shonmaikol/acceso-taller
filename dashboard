@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SCADA Web - Supervisión Maqueta Taller INACAP (MOGA08)</title>
+  <!-- Firebase SDK (Conexión directa en tiempo real sin login) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <!-- Chart.js para gráficos históricos y relaciones entre variables -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0b1120;
+      --panel-bg: #131c31;
+      --card-bg: #18233c;
+      --border-color: #2c3b59;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --accent-yellow: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background-color: var(--bg-dark); color: var(--text-main); padding: 16px; }
+
+    /* Cabecera SCADA */
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel-bg); border: 1px solid var(--border-color); border-left: 5px solid #0ea5e9;
+      border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;
+    }
+    .topbar h1 { font-size: 1.15rem; letter-spacing: 0.5px; text-transform: uppercase; color: #f8fafc; }
+    .topbar p { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+
+    .status-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .badge {
+      padding: 6px 12px; border-radius: 6px; font-size: 0.78rem; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent;
+    }
+    .badge-ok { background: rgba(34, 197, 94, 0.15); color: #4ade80; border-color: #22c55e; }
+    .badge-err { background: rgba(239, 68, 68, 0.15); color: #f87171; border-color: #ef4444; }
+    .badge-warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border-color: #f59e0b; }
+
+    /* Controles rápidos de simulación para demostración en vivo (si el ESP32 físico está apagado) */
+    .demo-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      background: #0f172a; border: 1px dashed #475569; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px;
+      font-size: 0.82rem;
+    }
+    .demo-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 6px 12px;
+      border-radius: 6px; cursor: pointer; font-size: 0.78rem; font-weight: 600; transition: 0.2s;
+    }
+    button:hover { background: #334155; }
+    button.active-btn { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.danger-btn { background: #991b1b; border-color: #ef4444; color: #fff; }
+
+    /* Secciones */
+    .panel {
+      background: var(--panel-bg); border: 1px solid var(--border-color);
+      border-radius: 10px; padding: 16px; margin-bottom: 16px;
+    }
+    .panel-title {
+      font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;
+      color: var(--accent-blue); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* Sinóptico SVG */
+    .scada-wrapper { width: 100%; overflow-x: auto; background: #0b1120; border-radius: 8px; border: 1px solid #1e293b; padding: 8px; }
+    svg { display: block; width: 100%; min-width: 720px; height: auto; }
+    .flow-anim { stroke-dasharray: 10; animation: dash 0.6s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -20; } }
+
+    /* Grid de 5 KPI */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px;
+    }
+    .kpi-card {
+      background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px;
+      padding: 14px; text-align: center;
+    }
+    .kpi-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; margin-bottom: 6px; }
+    .kpi-value { font-size: 1.65rem; font-weight: 700; color: var(--accent-blue); font-family: monospace; }
+    .kpi-sub { font-size: 0.7rem; color: #64748b; margin-top: 4px; }
+
+    /* Grid de Gráficos (2 Relaciones entre variables) */
+    .charts-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px;
+    }
+    .chart-box { position: relative; height: 260px; width: 100%; }
+
+    /* Tabla Historial */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #1e293b; }
+    th { background: #0f172a; color: var(--text-muted); text-transform: uppercase; font-size: 0.74rem; }
+    tr:hover { background: #18233c; }
+  </style>
+</head>
+<body>
+
+  <!-- CABECERA PRINCIPAL -->
+  <div class="topbar">
+    <div>
+      <h1>Supervisión Maqueta Taller - INACAP Rancagua</h1>
+      <p>Sistema SAI MISR • Telemetría Tiempo Real (ESP32 → Firebase / Node-RED → Web SCADA)</p>
+    </div>
+    <div class="status-group">
+      <div id="badgeComm" class="badge badge-ok">● ENLACE CLOUD: CONECTADO</div>
+      <div id="badgeAlarm" class="badge badge-ok">✔ DIAGNÓSTICO: OPERACIÓN NORMAL</div>
+      <div style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;" id="lastUpdateTxt">Actualizado: --:--:--</div>
+    </div>
+  </div>
+
+  <!-- BARRA DE MODO DEMO / FALLAS (Para pruebas en vivo si la maqueta física no está conectada) -->
+  <div class="demo-bar">
+    <div>
+      <strong>Fuente de Datos:</strong> <span id="modoFuenteTxt" style="color: #38bdf8;">Firebase Realtime (En Vivo)</span>
+    </div>
+    <div class="demo-controls">
+      <button id="btnToggleSim" onclick="toggleSimulador()">Activar Simulador Local (Demo)</button>
+      <button id="btnSimContactor" onclick="simularContactor()" style="display:none;">Conmutar Contactor K1 (0/1)</button>
+      <button id="btnSimFalla" class="danger-btn" onclick="simularFalla()" style="display:none;">Simular Falla Enlace / Sobrecarga</button>
+    </div>
+  </div>
+
+  <!-- 1. ARQUITECTURA DE ENCLAVAMIENTO Y SUPERVISIÓN ELÉCTRICA (SINÓPTICO SCADA) -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>Arquitectura de Enclavamiento y Supervisión Eléctrica (Sinóptico SCADA)</span>
+      <span style="font-size: 0.75rem; color: var(--text-muted);">Estación 01 • 220 VAC Monofásico</span>
+    </div>
+    <div class="scada-wrapper">
+      <svg viewBox="0 0 1000 350">
+        <!-- RED TALLER -->
+        <rect x="20" y="105" width="140" height="140" rx="8" fill="#18233c" stroke="#64748b" stroke-width="2.5"/>
+        <text x="90" y="155" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="bold">RED TALLER</text>
+        <text x="90" y="185" text-anchor="middle" fill="#fbbf24" font-size="20" font-weight="bold">220 VAC</text>
+        <text x="90" y="212" text-anchor="middle" fill="#94a3b8" font-size="11">Toma Mural SEC</text>
+
+        <!-- Línea entrada -->
+        <line x1="160" y1="175" x2="240" y2="175" stroke="#ef4444" stroke-width="5"/>
+
+        <!-- GABINETE INTERMEDIO CAUTIVO IP65 -->
+        <rect x="240" y="20" width="510" height="310" rx="12" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="8,4"/>
+        <text x="495" y="48" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="bold">GABINETE INTERMEDIO CAUTIVO IP65 (ANTI-BYPASS)</text>
+
+        <!-- BLOQUE ESP32 + RTC -->
+        <rect x="265" y="70" width="210" height="95" rx="6" fill="#131c31" stroke="#3b82f6" stroke-width="2"/>
+        <text x="370" y="96" text-anchor="middle" fill="#60a5fa" font-size="14" font-weight="bold">ESP32 + RTC DS3231</text>
+        <text id="svgDocente" x="370" y="120" text-anchor="middle" fill="#e2e8f0" font-size="11">Docente: NINGUNO</text>
+        <text x="370" y="142" text-anchor="middle" fill="#94a3b8" font-size="10">Validación TOTP / Telemetría</text>
+
+        <!-- BLOQUE CONTACTOR K1 -->
+        <rect id="boxContactor" x="265" y="185" width="210" height="125" rx="6" fill="#131c31" stroke="#eab308" stroke-width="2"/>
+        <text x="370" y="210" text-anchor="middle" fill="#fde047" font-size="13" font-weight="bold">CONTACTOR K1 (ESTADO)</text>
+        <text id="svgContactorNum" x="370" y="262" text-anchor="middle" fill="#f59e0b" font-size="42" font-weight="bold" font-family="monospace">0</text>
+        <text id="svgContactorTxt" x="370" y="292" text-anchor="middle" fill="#f87171" font-size="11" font-weight="bold">ABIERTO (FAIL-SAFE)</text>
+
+        <!-- Línea interna Contactor -> PZEM -->
+        <line id="lineMid" x1="475" y1="245" x2="510" y2="245" stroke="#475569" stroke-width="5"/>
+
+        <!-- BLOQUE SENSOR PZEM-004T -->
+        <rect x="510" y="70" width="215" height="240" rx="6" fill="#131c31" stroke="#10b981" stroke-width="2"/>
+        <text x="617" y="96" text-anchor="middle" fill="#34d399" font-size="13" font-weight="bold">SENSOR PZEM-004T (EN VIVO)</text>
+
+        <!-- Potencia -->
+        <text x="617" y="122" text-anchor="middle" fill="#94a3b8" font-size="11">Potencia Activa (0 - 3520 W)</text>
+        <text id="svgPotencia" x="617" y="156" text-anchor="middle" fill="#38bdf8" font-size="30" font-weight="bold" font-family="monospace">0.0 W</text>
+
+        <!-- Corriente y Voltaje -->
+        <text x="565" y="195" text-anchor="middle" fill="#94a3b8" font-size="11">Corriente (A)</text>
+        <text id="svgCorriente" x="565" y="225" text-anchor="middle" fill="#38bdf8" font-size="22" font-weight="bold" font-family="monospace">0.00 A</text>
+
+        <text x="670" y="195" text-anchor="middle" fill="#94a3b8" font-size="11">Voltaje (V)</text>
+        <text id="svgVoltaje" x="670" y="225" text-anchor="middle" fill="#38bdf8" font-size="22" font-weight="bold" font-family="monospace">0.0 V</text>
+
+        <!-- Energía acumulada -->
+        <rect x="530" y="248" width="175" height="44" rx="4" fill="#0b1120" stroke="#334155" stroke-width="1"/>
+        <text x="617" y="265" text-anchor="middle" fill="#94a3b8" font-size="10">Energía Acumulada</text>
+        <text id="svgEnergia" x="617" y="283" text-anchor="middle" fill="#a7f3d0" font-size="13" font-weight="bold" font-family="monospace">0.000 kWh</text>
+
+        <!-- Línea salida -> Maqueta -->
+        <line id="lineOut" x1="750" y1="175" x2="820" y2="175" stroke="#475569" stroke-width="5"/>
+
+        <!-- MAQUETA INACAP -->
+        <rect id="boxMaqueta" x="820" y="95" width="160" height="160" rx="10" fill="#18233c" stroke="#64748b" stroke-width="2.5"/>
+        <text x="900" y="135" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="bold">MAQUETA INACAP</text>
+        <text x="900" y="155" text-anchor="middle" fill="#94a3b8" font-size="11">Planta Didáctica</text>
+        <circle id="ledMaqueta" cx="900" cy="192" r="14" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+        <text id="svgEstadoMaq" x="900" y="232" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="bold">REPOSO</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- 2. LOS 5 INDICADORES CLAVE DE RENDIMIENTO (KPI OPERACIONALES) -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>Indicadores Clave de Rendimiento (5 KPI Operacionales)</span>
+      <span style="font-size: 0.75rem; color: var(--text-muted);">Tarifa Ref: $185 CLP/kWh</span>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">KPI 1: Horómetro Uso</div>
+        <div class="kpi-value" id="kpiHorometro">0.54 Hrs</div>
+        <div class="kpi-sub">Tiempo efectivo energizado</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">KPI 2: Tiempo Muerto</div>
+        <div class="kpi-value" id="kpiTiempoMuerto" style="color: #f59e0b;">86.2 %</div>
+        <div class="kpi-sub">Inactividad bloqueada segura</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">KPI 3: Potencia Máxima</div>
+        <div class="kpi-value" id="kpiPotenciaMax">7.7 W</div>
+        <div class="kpi-sub">Pico máximo registrado</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">KPI 4: Costo Estimado</div>
+        <div class="kpi-value" id="kpiCosto">$ 0</div>
+        <div class="kpi-sub">Costo operacional (CLP)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">KPI 5: Tasa de Uso</div>
+        <div class="kpi-value" id="kpiTasaUso" style="color: #22c55e;">13.8 %</div>
+        <div class="kpi-sub">Aprovechamiento efectivo</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. GRÁFICOS DE TENDENCIA Y RELACIÓN ENTRE VARIABLES (MÍNIMO 2 RELACIONES) -->
+  <div class="charts-grid">
+    <!-- Relación 1: Potencia Activa (W) vs Estado Contactor K1 -->
+    <div class="panel" style="margin-bottom: 0;">
+      <div class="panel-title">
+        <span>Relación 1: Potencia Activa (W) vs. Contactor K1</span>
+      </div>
+      <div class="chart-box">
+        <canvas id="chartRelacion1"></canvas>
+      </div>
+    </div>
+
+    <!-- Relación 2: Tasa de Uso (%) vs. Tiempo Muerto (%) y Corriente (A) -->
+    <div class="panel" style="margin-bottom: 0;">
+      <div class="panel-title">
+        <span>Relación 2: Aprovechamiento (%) vs. Corriente (A)</span>
+      </div>
+      <div class="chart-box">
+        <canvas id="chartRelacion2"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. REGISTRO HISTÓRICO DE DATOS Y SESIONES -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>Registro Histórico de Telemetría y Sesiones Auditadas</span>
+      <span style="font-size: 0.75rem; color: var(--text-muted);">Almacenamiento en Nube</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha / Hora</th>
+            <th>Estado K1</th>
+            <th>Docente / Origen</th>
+            <th>Voltaje (V)</th>
+            <th>Corriente (A)</th>
+            <th>Potencia (W)</th>
+            <th>Horómetro (Hrs)</th>
+          </tr>
+        </thead>
+        <tbody id="tablaHistorico">
+          <tr>
+            <td>2026-11-17 18:12:10</td>
+            <td style="color:#4ade80; font-weight:bold;">1 (ENERGIZADA)</td>
+            <td>Esteban Sepúlveda (Ensayo Real)</td>
+            <td>214.8 V</td>
+            <td>0.04 A</td>
+            <td>5.5 W</td>
+            <td>0.53 Hrs</td>
+          </tr>
+          <tr>
+            <td>2026-11-17 18:12:45</td>
+            <td style="color:#f87171; font-weight:bold;">0 (REPOSO)</td>
+            <td>Corte Seguro Tecla D</td>
+            <td>0.0 V</td>
+            <td>0.00 A</td>
+            <td>0.0 W</td>
+            <td>0.54 Hrs</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. CONFIGURACIÓN FIREBASE (MISMA BASE DE DATOS DEL PROYECTO)
+    // =========================================================
+    const firebaseConfig = {
+      databaseURL: "https://proyectotitulo-a2fcd-default-rtdb.firebaseio.com/"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // Variables de estado globales
+    let modoSimulador = false;
+    let simInterval = null;
+    let simContactorOn = false;
+    let simFallaActiva = false;
+    let maxPotenciaHistorica = 7.7;
+    let horometroAcum = 0.54;
+    let segTotales = 100;
+    let segActivos = 13.8;
+    let ultimoPaqueteTimestamp = Date.now();
+
+    // =========================================================
+    // 2. CONFIGURACIÓN DE GRÁFICOS (CHART.JS)
+    // =========================================================
+    const commonOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      scales: {
+        x: { ticks: { color: '#94a3b8', maxTicksLimit: 8 }, grid: { color: '#1e293b' } },
+        y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' }, beginAtZero: true }
+      },
+      plugins: {
+        legend: { labels: { color: '#e2e8f0', font: { size: 11 } } }
+      }
+    };
+
+    // Gráfico Relación 1: Potencia (W) vs Estado Contactor (escalado x5 para visibilidad)
+    const ctx1 = document.getElementById('chartRelacion1').getContext('2d');
+    const chartRel1 = new Chart(ctx1, {
+      type: 'line',
+      data: {
+        labels: ['18:08', '18:09', '18:10', '18:11', '18:12', '18:13'],
+        datasets: [
+          {
+            label: 'Potencia Activa (W)',
+            data: [3.0, 3.0, 3.0, 3.0, 5.5, 0.0],
+            borderColor: '#38bdf8',
+            backgroundColor: 'rgba(56, 189, 248, 0.15)',
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.2
+          },
+          {
+            label: 'Contactor K1 (0=Off / 5=On)',
+            data: [5, 5, 5, 5, 5, 0],
+            borderColor: '#22c55e',
+            borderWidth: 2,
+            borderDash: [5, 5],
+            stepped: true,
+            fill: false
+          }
+        ]
+      },
+      options: commonOptions
+    });
+
+    // Gráfico Relación 2: Tasa de Uso (%) vs Tiempo Muerto (%)
+    const ctx2 = document.getElementById('chartRelacion2').getContext('2d');
+    const chartRel2 = new Chart(ctx2, {
+      type: 'line',
+      data: {
+        labels: ['Sesión 1', 'Sesión 2', 'Sesión 3', 'Sesión 4', 'Actual'],
+        datasets: [
+          {
+            label: 'Tasa de Uso Efectivo (%)',
+            data: [3.1, 6.5, 10.2, 13.8, 13.8],
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34, 197, 94, 0.15)',
+            borderWidth: 2.5,
+            fill: true
+          },
+          {
+            label: 'Tiempo Muerto (%)',
+            data: [96.9, 93.5, 89.8, 86.2, 86.2],
+            borderColor: '#f59e0b',
+            borderWidth: 2,
+            fill: false
+          }
+        ]
+      },
+      options: commonOptions
+    });
+
+    // =========================================================
+    // 3. ACTUALIZACIÓN DE INTERFAZ Y SINÓPTICO
+    // =========================================================
+    function actualizarDashboard(datos, origen) {
+      const ahora = new Date();
+      const horaStr = ahora.toTimeString().split(' ')[0];
+      ultimoPaqueteTimestamp = Date.now();
+
+      const encendido = (datos.estado === "ENERGIZADA" || datos.contactor_num === 1);
+      const v = Number(datos.voltaje_v || 0);
+      const i = Number(datos.corriente_a || 0);
+      const p = Number(datos.potencia_w || 0);
+      const kwh = Number(datos.energia_kwh || 0);
+
+      if (p > maxPotenciaHistorica) maxPotenciaHistorica = p;
+      if (datos.horometro_horas) horometroAcum = Number(datos.horometro_horas);
+
+      // Calcular KPIs
+      const tasaUso = datos.kpi_tasa_uso !== undefined ? Number(datos.kpi_tasa_uso) : Number(((segActivos / segTotales) * 100).toFixed(1));
+      const tiempoMuerto = datos.kpi_tiempo_muerto !== undefined ? Number(datos.kpi_tiempo_muerto) : Number((100 - tasaUso).toFixed(1));
+      const costoClp = datos.kpi_costo_clp !== undefined ? datos.kpi_costo_clp : Math.round(kwh * 185);
+
+      // Actualizar Sinóptico SVG
+      document.getElementById("svgVoltaje").textContent = v.toFixed(1) + " V";
+      document.getElementById("svgCorriente").textContent = i.toFixed(2) + " A";
+      document.getElementById("svgPotencia").textContent = p.toFixed(1) + " W";
+      document.getElementById("svgEnergia").textContent = kwh.toFixed(3) + " kWh";
+      document.getElementById("svgDocente").textContent = "Docente: " + (datos.docente_activo || "NINGUNO");
+
+      const svgContNum = document.getElementById("svgContactorNum");
+      const svgContTxt = document.getElementById("svgContactorTxt");
+      const boxCont = document.getElementById("boxContactor");
+      const lineMid = document.getElementById("lineMid");
+      const lineOut = document.getElementById("lineOut");
+      const ledMaq = document.getElementById("ledMaqueta");
+      const svgMaq = document.getElementById("svgEstadoMaq");
+      const boxMaq = document.getElementById("boxMaqueta");
+
+      if (encendido) {
+        svgContNum.textContent = "1";
+        svgContNum.setAttribute("fill", "#22c55e");
+        svgContTxt.textContent = "CERRADO (ACTIVO)";
+        svgContTxt.setAttribute("fill", "#4ade80");
+        boxCont.setAttribute("stroke", "#22c55e");
+
+        lineMid.setAttribute("stroke", "#22c55e");
+        lineMid.classList.add("flow-anim");
+        lineOut.setAttribute("stroke", "#22c55e");
+        lineOut.classList.add("flow-anim");
+
+        ledMaq.setAttribute("fill", "#22c55e");
+        svgMaq.textContent = "ENERGIZADA";
+        svgMaq.setAttribute("fill", "#4ade80");
+        boxMaq.setAttribute("stroke", "#22c55e");
+      } else {
+        svgContNum.textContent = "0";
+        svgContNum.setAttribute("fill", "#f59e0b");
+        svgContTxt.textContent = "ABIERTO (FAIL-SAFE)";
+        svgContTxt.setAttribute("fill", "#f87171");
+        boxCont.setAttribute("stroke", "#eab308");
+
+        lineMid.setAttribute("stroke", "#475569");
+        lineMid.classList.remove("flow-anim");
+        lineOut.setAttribute("stroke", "#475569");
+        lineOut.classList.remove("flow-anim");
+
+        ledMaq.setAttribute("fill", "#334155");
+        svgMaq.textContent = "REPOSO";
+        svgMaq.setAttribute("fill", "#94a3b8");
+        boxMaq.setAttribute("stroke", "#64748b");
+      }
+
+      // Actualizar 5 KPI
+      document.getElementById("kpiHorometro").textContent = horometroAcum.toFixed(2) + " Hrs";
+      document.getElementById("kpiTiempoMuerto").textContent = tiempoMuerto.toFixed(1) + " %";
+      document.getElementById("kpiPotenciaMax").textContent = maxPotenciaHistorica.toFixed(1) + " W";
+      document.getElementById("kpiCosto").textContent = "$ " + costoClp;
+      document.getElementById("kpiTasaUso").textContent = tasaUso.toFixed(1) + " %";
+
+      // Actualizar estado de comunicación y alarmas
+      const badgeComm = document.getElementById("badgeComm");
+      const badgeAlarm = document.getElementById("badgeAlarm");
+      badgeComm.className = "badge badge-ok";
+      badgeComm.textContent = "● ENLACE CLOUD: CONECTADO";
+
+      if (i > 12.8 || v > 240 || (encendido && v < 195)) {
+        badgeAlarm.className = "badge badge-err";
+        badgeAlarm.textContent = "⚠ ALERTA: VALOR FUERA DE RANGO";
+      } else {
+        badgeAlarm.className = "badge badge-ok";
+        badgeAlarm.textContent = "✔ DIAGNÓSTICO: OPERACIÓN NORMAL";
+      }
+
+      document.getElementById("lastUpdateTxt").textContent = "Actualizado: " + horaStr;
+
+      // Actualizar Gráficos en tiempo real
+      if (chartRel1.data.labels.length > 15) {
+        chartRel1.data.labels.shift();
+        chartRel1.data.datasets[0].data.shift();
+        chartRel1.data.datasets[1].data.shift();
+      }
+      chartRel1.data.labels.push(horaStr);
+      chartRel1.data.datasets[0].data.push(p);
+      chartRel1.data.datasets[1].data.push(encendido ? 5 : 0);
+      chartRel1.update();
+
+      if (chartRel2.data.labels.length > 15) {
+        chartRel2.data.labels.shift();
+        chartRel2.data.datasets[0].data.shift();
+        chartRel2.data.datasets[1].data.shift();
+      }
+      chartRel2.data.labels.push(horaStr);
+      chartRel2.data.datasets[0].data.push(tasaUso);
+      chartRel2.data.datasets[1].data.push(tiempoMuerto);
+      chartRel2.update();
+
+      // Agregar fila al historial si hay cambio relevante o cada cierto ciclo
+      agregarFilaHistorial(horaStr, encendido, origen, v, i, p, horometroAcum);
+    }
+
+    let ultimoEstadoHist = null;
+    function agregarFilaHistorial(hora, encendido, origen, v, i, p, horo) {
+      if (ultimoEstadoHist === encendido && Math.random() > 0.25) return;
+      ultimoEstadoHist = encendido;
+
+      const tbody = document.getElementById("tablaHistorico");
+      const tr = document.createElement("tr");
+      const fechaHoy = new Date().toISOString().split('T')[0];
+      tr.innerHTML = `
+        <td>${fechaHoy} ${hora}</td>
+        <td style="color:${encendido ? '#4ade80' : '#f87171'}; font-weight:bold;">${encendido ? '1 (ENERGIZADA)' : '0 (REPOSO)'}</td>
+        <td>${origen}</td>
+        <td>${v.toFixed(1)} V</td>
+        <td>${i.toFixed(2)} A</td>
+        <td>${p.toFixed(1)} W</td>
+        <td>${horo.toFixed(2)} Hrs</td>
+      `;
+      tbody.insertBefore(tr, tbody.firstChild);
+      if (tbody.children.length > 12) tbody.removeChild(tbody.lastChild);
+    }
+
+    // =========================================================
+    // 4. ESCUCHA EN VIVO DESDE FIREBASE
+    // =========================================================
+    db.ref("estaciones/estacion_01").on("value", (snapshot) => {
+      if (modoSimulador) return;
+      const data = snapshot.val();
+      if (!data) return;
+      actualizarDashboard(data, data.docente_activo || "Firebase / ESP32");
+    });
+
+    // Cargar historial guardado en Firebase si existe
+    db.ref("historial_sesiones").limitToLast(5).once("value", (snap) => {
+      const sesiones = snap.val();
+      if (!sesiones) return;
+      const tbody = document.getElementById("tablaHistorico");
+      Object.keys(sesiones).forEach(k => {
+        const s = sesiones[k];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${s.fecha || '-'} ${s.hora || ''}</td>
+          <td style="color:#38bdf8; font-weight:bold;">SESIÓN AUDITADA</td>
+          <td>${s.docente_nombre || 'Docente'} (ID: ${s.docente_id || '-'})</td>
+          <td>220.0 V</td>
+          <td>--</td>
+          <td>${(s.kwh_consumidos || 0).toFixed(3)} kWh</td>
+          <td>${horometroAcum.toFixed(2)} Hrs</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    });
+
+    // =========================================================
+    // 5. SIMULADOR INTEGRADO (PARA DEMOSTRACIÓN EN VIVO SIN HARDWARE)
+    // =========================================================
+    function toggleSimulador() {
+      modoSimulador = !modoSimulador;
+      const btn = document.getElementById("btnToggleSim");
+      const btnCont = document.getElementById("btnSimContactor");
+      const btnFalla = document.getElementById("btnSimFalla");
+      const txtFuente = document.getElementById("modoFuenteTxt");
+
+      if (modoSimulador) {
+        btn.textContent = "Detener Simulador (Volver a Firebase)";
+        btn.classList.add("active-btn");
+        btnCont.style.display = "inline-block";
+        btnFalla.style.display = "inline-block";
+        txtFuente.textContent = "Simulador Node-RED / Web (Tiempo Real 2s)";
+        simContactorOn = true;
+        simFallaActiva = false;
+        ejecutarPasoSimulador();
+        simInterval = setInterval(ejecutarPasoSimulador, 2000);
+      } else {
+        btn.textContent = "Activar Simulador Local (Demo)";
+        btn.classList.remove("active-btn");
+        btnCont.style.display = "none";
+        btnFalla.style.display = "none";
+        txtFuente.textContent = "Firebase Realtime (En Vivo)";
+        clearInterval(simInterval);
+      }
+    }
+
+    function simularContactor() {
+      simContactorOn = !simContactorOn;
+      simFallaActiva = false;
+      ejecutarPasoSimulador();
+    }
+
+    function simularFalla() {
+      simFallaActiva = !simFallaActiva;
+      if (simFallaActiva) {
+        const badgeComm = document.getElementById("badgeComm");
+        const badgeAlarm = document.getElementById("badgeAlarm");
+        badgeComm.className = "badge badge-err";
+        badgeComm.textContent = "● ENLACE CLOUD: FALLA COMUNICACIÓN";
+        badgeAlarm.className = "badge badge-warn";
+        badgeAlarm.textContent = "⚠ ALERTA: SIN TELEMETRÍA ESP32";
+      } else {
+        ejecutarPasoSimulador();
+      }
+    }
+
+    function ejecutarPasoSimulador() {
+      if (simFallaActiva) return;
+      segTotales += 2;
+      let v = 0, i = 0, p = 0;
+
+      if (simContactorOn) {
+        segActivos += 2;
+        v = 214.8 + (Math.random() * 2.0 - 1.0);
+        i = 0.04 + (Math.random() * 0.02);
+        p = v * i * 0.92;
+        horometroAcum += (2 / 3600);
+      }
+
+      actualizarDashboard({
+        estado: simContactorOn ? "ENERGIZADA" : "REPOSO",
+        contactor_num: simContactorOn ? 1 : 0,
+        docente_activo: simContactorOn ? "PROF. ESTEBAN S. (DEMO)" : "NINGUNO",
+        voltaje_v: v,
+        corriente_a: i,
+        potencia_w: p,
+        energia_kwh: horometroAcum * 0.006,
+        horometro_horas: horometroAcum
+      }, "Simulador Tiempo Real");
+    }
+  </script>
+</body>
+</html>
