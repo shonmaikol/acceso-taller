@@ -57,8 +57,6 @@
     .stats-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .range-btn { padding: 8px 14px; border-radius: 8px; border: 1px solid #30363d; background: #21262d; color: #c9d1d9; cursor: pointer; font-weight: 600; font-size: 0.82rem; }
     .range-btn.active { border-color: #58a6ff; background: #1f6feb; color: #fff; }
-    .mode-btn { padding: 8px 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #8b949e; cursor: pointer; font-weight: 600; font-size: 0.78rem; }
-    .mode-btn.active { border-color: #3fb950; color: #3fb950; }
     .view-select { padding: 8px 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3; font-weight: 600; font-size: 0.82rem; }
     .stats-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
     .summary-card { background: #0d1117; border: 1px solid #21262d; border-radius: 8px; padding: 12px; }
@@ -139,12 +137,12 @@
       </div>
     </div>
 
-    <!-- GRÁFICO INTERACTIVO DE ENERGÍA Y TIEMPO -->
+    <!-- GRÁFICO INTERACTIVO DE ENERGÍA Y TIEMPO (SOLO DATOS REALES DE FIREBASE) -->
     <section class="stats-panel" id="panel-estadisticas">
       <div class="stats-header">
         <div>
           <h2 class="section-title" style="margin-bottom: 4px;">Consumo de Energía y Tiempo de Uso</h2>
-          <p style="font-size: 0.82rem; color: #8b949e;" id="subtituloStats">Analiza el uso histórico por día en los últimos 7 o 30 días</p>
+          <p style="font-size: 0.82rem; color: #8b949e;" id="subtituloStats">Datos reales registrados en Firebase (/historial_sesiones)</p>
         </div>
         <div class="stats-controls">
           <button type="button" id="btn7d" class="range-btn active" onclick="cambiarRango(7)">Última semana (7d)</button>
@@ -154,7 +152,6 @@
             <option value="energia">Solo Energía (kWh)</option>
             <option value="tiempo">Solo Tiempo de Uso (h)</option>
           </select>
-          <button type="button" id="btnModoDemo" class="mode-btn" onclick="alternarModoDemo()">Demo: Auto</button>
         </div>
       </div>
 
@@ -226,7 +223,6 @@
     let rangoDias = 7;
     let chartInstance = null;
     let sesionesReales = null;
-    let modoDemoForzado = "auto"; // "auto" | "demo" | "real"
 
     const firebaseConfig = {
       databaseURL: "https://proyectotitulo-a2fcd-default-rtdb.firebaseio.com/"
@@ -312,7 +308,6 @@
       if (e.key === "Enter") loginAdmin();
     });
 
-    // Normaliza fechas en formato YYYY-MM-DD o DD/MM/YYYY a clave local YYYY-MM-DD sin desfase UTC
     function normalizarFechaLocal(fechaRaw) {
       if (!fechaRaw) return null;
       const str = String(fechaRaw).trim();
@@ -350,28 +345,6 @@
       return `${y}-${m}-${d}`;
     }
 
-    function generarDatosDemo(dias) {
-      const labels = [];
-      const energia = [];
-      const tiempoHoras = [];
-      const hoy = new Date();
-
-      for (let i = dias - 1; i >= 0; i--) {
-        const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - i);
-        labels.push(d.toLocaleDateString("es-CL", { day: "2-digit", month: "short" }));
-
-        const esFinDeSemana = d.getDay() === 0 || d.getDay() === 6;
-        const hrs = esFinDeSemana
-          ? Number(((i % 3) * 0.15).toFixed(2))
-          : Number((0.75 + ((i * 7) % 19) * 0.11).toFixed(2));
-        const kwh = Number((hrs * (0.28 + ((i * 5) % 9) * 0.04)).toFixed(3));
-
-        tiempoHoras.push(hrs);
-        energia.push(kwh);
-      }
-      return { labels, energia, tiempoHoras };
-    }
-
     function agruparSesionesFirebase(sesionesObj, dias) {
       const mapaDias = new Map();
       const hoy = new Date();
@@ -382,9 +355,12 @@
         mapaDias.set(clave, {
           label: d.toLocaleDateString("es-CL", { day: "2-digit", month: "short" }),
           kwh: 0,
-          horas: 0
+          horas: 0,
+          sesiones: 0
         });
       }
+
+      let totalSesionesEnRango = 0;
 
       Object.values(sesionesObj || {}).forEach((s) => {
         if (!s) return;
@@ -395,22 +371,22 @@
           const seg = Number(s.duracion_seg);
           const hrs = !isNaN(seg) && seg > 0 ? seg / 3600 : Number(s.duracion_horas || 0);
           item.horas += hrs;
+          item.sesiones += 1;
+          totalSesionesEnRango += 1;
         }
       });
 
       const labels = [];
       const energia = [];
       const tiempoHoras = [];
-      let totalSegundosEnRango = 0;
 
       mapaDias.forEach((v) => {
         labels.push(v.label);
         energia.push(Number(v.kwh.toFixed(3)));
         tiempoHoras.push(Number(v.horas.toFixed(2)));
-        totalSegundosEnRango += v.horas * 3600;
       });
 
-      return { labels, energia, tiempoHoras, tieneActividad: totalSegundosEnRango > 0 || energia.some(x => x > 0) };
+      return { labels, energia, tiempoHoras, totalSesionesEnRango };
     }
 
     function cambiarRango(dias) {
@@ -420,41 +396,15 @@
       actualizarGrafico();
     }
 
-    function alternarModoDemo() {
-      const btn = document.getElementById("btnModoDemo");
-      if (modoDemoForzado === "auto") {
-        modoDemoForzado = "demo";
-        btn.textContent = "Demo: Forzada";
-        btn.classList.add("active");
-      } else if (modoDemoForzado === "demo") {
-        modoDemoForzado = "real";
-        btn.textContent = "Solo Firebase";
-        btn.classList.remove("active");
-      } else {
-        modoDemoForzado = "auto";
-        btn.textContent = "Demo: Auto";
-        btn.classList.remove("active");
-      }
-      actualizarGrafico();
-    }
-
     function actualizarGrafico() {
       if (!document.getElementById("graficoUsoEnergia")) return;
 
       const vista = document.getElementById("selectorVista").value;
-      const agrupadoReal = agruparSesionesFirebase(sesionesReales, rangoDias);
+      const datos = agruparSesionesFirebase(sesionesReales, rangoDias);
 
-      let usarDemo = false;
-      if (modoDemoForzado === "demo") {
-        usarDemo = true;
-      } else if (modoDemoForzado === "auto" && !agrupadoReal.tieneActividad) {
-        usarDemo = true;
-      }
-
-      const datos = usarDemo ? generarDatosDemo(rangoDias) : agrupadoReal;
-      document.getElementById("subtituloStats").innerText = usarDemo
-        ? `Mostrando datos de ejemplo (${rangoDias} días) — cambia a "Solo Firebase" cuando haya sesiones en el rango`
-        : `Mostrando sesiones reales de Firebase (${rangoDias} días)`;
+      document.getElementById("subtituloStats").innerText = datos.totalSesionesEnRango > 0
+        ? `Sesiones reales en Firebase (${rangoDias} días): ${datos.totalSesionesEnRango} registro(s)`
+        : `Sin sesiones registradas en Firebase en los últimos ${rangoDias} días`;
 
       const totalEnergia = datos.energia.reduce((acc, v) => acc + v, 0);
       const totalHoras = datos.tiempoHoras.reduce((acc, v) => acc + v, 0);
@@ -541,7 +491,6 @@
         document.getElementById("valCorriente").innerText = Number(data.corriente_a || 0).toFixed(2);
         document.getElementById("valPotencia").innerText = Number(data.potencia_w || 0).toFixed(1);
 
-        // Si el nodo trae horometro_horas úsalo; si solo trae horometro_seg o segundos, conviértelo a horas
         let horoVal = 0;
         if (data.horometro_horas !== undefined && data.horometro_horas !== null) {
           horoVal = Number(data.horometro_horas) || 0;
