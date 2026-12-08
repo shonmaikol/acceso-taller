@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acceso Seguro - INACAP Taller</title>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: #121418; color: #ffffff; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .card { background-color: #1c2026; border: 1px solid #2d333b; border-radius: 16px; padding: 28px; width: 100%; max-width: 380px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    h2 { font-size: 1.1rem; letter-spacing: 1px; color: #e63946; margin-bottom: 4px; text-transform: uppercase; }
+    p.sub { font-size: 0.8rem; color: #8b949e; margin-bottom: 20px; }
+    label { display: block; font-size: 0.75rem; text-align: left; color: #8b949e; margin-bottom: 6px; font-weight: 600; }
+    input { width: 100%; padding: 12px; background: #262c36; border: 1px solid #3d4450; border-radius: 8px; color: #fff; font-size: 0.95rem; margin-bottom: 14px; outline: none; }
+    input:focus { border-color: #00e676; }
+    .btn-primary { width: 100%; padding: 12px; background: #238636; border: none; border-radius: 8px; color: #fff; font-size: 0.95rem; font-weight: 700; cursor: pointer; margin-top: 4px; }
+    .btn-primary:hover { background: #2ea043; }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .error-msg { color: #ff6b6b; font-size: 0.82rem; margin-top: 10px; display: none; }
+
+    #tokenView { display: none; }
+    .user-badge { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px; font-size: 0.82rem; color: #c9d1d9; margin-bottom: 16px; }
+    .token-box { background: #0d1117; border: 1px solid #30363d; border-radius: 12px; padding: 18px 10px; margin-bottom: 16px; }
+    .token-label { font-size: 0.75rem; color: #8b949e; letter-spacing: 1px; margin-bottom: 6px; }
+    .token { font-size: 2.8rem; font-weight: 800; letter-spacing: 6px; color: #00e676; font-family: monospace; }
+    .progress-track { background: #30363d; height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+    .progress-fill { background: #00e676; height: 100%; width: 100%; transition: width 1s linear; }
+    .timer-text { font-size: 0.8rem; color: #8b949e; margin-bottom: 16px; }
+    .btn-logout { width: 100%; padding: 10px; background: transparent; border: 1px solid #3d4450; border-radius: 8px; color: #8b949e; font-size: 0.85rem; cursor: pointer; }
+    .btn-logout:hover { border-color: #e63946; color: #e63946; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>INACAP TALLER</h2>
+    <p class="sub">Control de Acceso Seguro (TOTP RFC 6238)</p>
+
+    <!-- LOGIN DOCENTE -->
+    <div id="loginView">
+      <label for="docenteId">ID DOCENTE (2 DÍGITOS)</label>
+      <input type="text" id="docenteId" placeholder="Ej: 01 o 03" maxlength="4" autocomplete="username">
+
+      <label for="docentePin">PIN / CONTRASEÑA</label>
+      <input type="password" id="docentePin" placeholder="••••••••" autocomplete="current-password">
+
+      <button type="button" id="btnAcceder" class="btn-primary" onclick="iniciarSesion()">ACCEDER</button>
+      <div id="errorMsg" class="error-msg"></div>
+    </div>
+
+    <!-- VISTA TOKEN -->
+    <div id="tokenView">
+      <div id="usuarioInfo" class="user-badge">Usuario: -</div>
+
+      <div class="token-box">
+        <div class="token-label">CLAVE DINÁMICA (6 DÍGITOS)</div>
+        <div id="tokenDisplay" class="token">------</div>
+      </div>
+
+      <div class="progress-track">
+        <div id="progressBar" class="progress-fill"></div>
+      </div>
+      <div id="timerDisplay" class="timer-text">Calculando tiempo...</div>
+
+      <button type="button" class="btn-logout" onclick="cerrarSesion()">Cerrar Sesión</button>
+    </div>
+  </div>
+
+  <script>
+    const PASO_TIEMPO = 60;
+    const CACHE_DOCENTES_KEY = "inacap_docentes_cache";
+
+    const DOCENTES_RESPALDO = {
+      "01": { nombre: "PROF. MIGUEL S.", pin: "1122", semilla: "JBSWY3DPEHPK3PXP", activo: true },
+      "02": { nombre: "D. ALBORNOZ", pin: "2233", semilla: "HXDMVJECJJWSRZ3U", activo: true },
+      "99": { nombre: "PANOL TALLER", pin: "9900", semilla: "MFRGGZDFMYZXG5CT", activo: true }
+    };
+
+    firebase.initializeApp({
+      databaseURL: "https://proyectotitulo-a2fcd-default-rtdb.firebaseio.com/"
+    });
+    const db = firebase.database();
+
+    let semillaActiva = "";
+    let intervaloToken = null;
+
+    // Precarga lista de docentes en caché local cuando hay conexión
+    db.ref("docentes").on("value", (snap) => {
+      const data = snap.val();
+      if (data && typeof data === "object") {
+        try {
+          localStorage.setItem(CACHE_DOCENTES_KEY, JSON.stringify(data));
+        } catch (_) {}
+      }
+    });
+
+    function mostrarError(msg) {
+      const el = document.getElementById("errorMsg");
+      el.innerText = msg;
+      el.style.display = "block";
+    }
+
+    function ocultarError() {
+      document.getElementById("errorMsg").style.display = "none";
+    }
+
+    function sha1(bytes) {
+      let H0 = 0x67452301, H1 = 0xEFCDAB89, H2 = 0x98BADCFE, H3 = 0x10325476, H4 = 0xC3D2E1F0;
+      let len = bytes.length;
+      let words = [];
+      for (let i = 0; i < len; i++) words[i >> 2] |= (bytes[i] & 0xFF) << (24 - (i % 4) * 8);
+      words[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+      words[(((len + 8) >> 6) + 1) * 16 - 1] = len * 8;
+
+      let w = new Array(80);
+      for (let i = 0; i < words.length; i += 16) {
+        for (let t = 0; t < 16; t++) w[t] = words[i + t] | 0;
+        for (let t = 16; t < 80; t++) {
+          let v = w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16];
+          w[t] = (v << 1) | (v >>> 31);
+        }
+        let a = H0, b = H1, c = H2, d = H3, e = H4;
+        for (let t = 0; t < 80; t++) {
+          let f, k;
+          if (t < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
+          else if (t < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+          else if (t < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+          else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+          let temp = (((a << 5) | (a >>> 27)) + f + e + k + w[t]) | 0;
+          e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = temp;
+        }
+        H0 = (H0 + a) | 0; H1 = (H1 + b) | 0; H2 = (H2 + c) | 0; H3 = (H3 + d) | 0; H4 = (H4 + e) | 0;
+      }
+      let res = new Uint8Array(20);
+      let h = [H0, H1, H2, H3, H4];
+      for (let i = 0; i < 5; i++) {
+        res[i * 4] = (h[i] >>> 24) & 0xFF;
+        res[i * 4 + 1] = (h[i] >>> 16) & 0xFF;
+        res[i * 4 + 2] = (h[i] >>> 8) & 0xFF;
+        res[i * 4 + 3] = h[i] & 0xFF;
+      }
+      return res;
+    }
+
+    function hmacSha1(key, message) {
+      let bKey = new Uint8Array(64);
+      if (key.length > 64) key = sha1(key);
+      bKey.set(key);
+      let k_ipad = new Uint8Array(64);
+      let k_opad = new Uint8Array(64);
+      for (let i = 0; i < 64; i++) {
+        k_ipad[i] = bKey[i] ^ 0x36;
+        k_opad[i] = bKey[i] ^ 0x5c;
+      }
+      let inner = new Uint8Array(k_ipad.length + message.length);
+      inner.set(k_ipad);
+      inner.set(message, k_ipad.length);
+      let innerHash = sha1(inner);
+
+      let outer = new Uint8Array(k_opad.length + innerHash.length);
+      outer.set(k_opad);
+      outer.set(innerHash, k_opad.length);
+      return sha1(outer);
+    }
+
+    function base32ToBytes(base32) {
+      const clean = String(base32 || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
+      if (!clean) return new Uint8Array(0);
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      let bits = 0, value = 0, output = [];
+      for (let i = 0; i < clean.length; i++) {
+        const idx = alphabet.indexOf(clean[i]);
+        if (idx === -1) continue;
+        value = (value << 5) | idx;
+        bits += 5;
+        if (bits >= 8) {
+          output.push((value >>> (bits - 8)) & 255);
+          bits -= 8;
+        }
+      }
+      return new Uint8Array(output);
+    }
+
+    function calcularTOTP(semillaBase32, tiempoSegundos) {
+      const clave = base32ToBytes(semillaBase32);
+      if (clave.length === 0) return "ERROR";
+
+      const contador = Math.floor(tiempoSegundos / PASO_TIEMPO);
+      const msg = new Uint8Array(8);
+      let v = contador;
+      for (let i = 7; i >= 0; i--) {
+        msg[i] = v & 0xFF;
+        v = Math.floor(v / 256);
+      }
+
+      const hmac = hmacSha1(clave, msg);
+      const offset = hmac[19] & 0x0F;
+      const binario = ((hmac[offset] & 0x7F) << 24) |
+                      ((hmac[offset + 1] & 0xFF) << 16) |
+                      ((hmac[offset + 2] & 0xFF) << 8) |
+                      (hmac[offset + 3] & 0xFF);
+
+      return (binario % 1000000).toString().padStart(6, "0");
+    }
+
+    function actualizarTOTP() {
+      if (!semillaActiva) return;
+      const ahora = Math.floor(Date.now() / 1000);
+      const restantes = PASO_TIEMPO - (ahora % PASO_TIEMPO);
+      const codigo = calcularTOTP(semillaActiva, ahora);
+
+      const tokenEl = document.getElementById("tokenDisplay");
+      const barEl = document.getElementById("progressBar");
+      tokenEl.innerText = codigo;
+      document.getElementById("timerDisplay").innerText = `Expira en: ${restantes}s`;
+      barEl.style.width = `${(restantes / PASO_TIEMPO) * 100}%`;
+
+      if (codigo === "ERROR") {
+        barEl.style.background = "#e63946";
+        tokenEl.style.color = "#e63946";
+      } else if (restantes <= 10) {
+        barEl.style.background = "#e63946";
+        tokenEl.style.color = "#e63946";
+      } else {
+        barEl.style.background = "#00e676";
+        tokenEl.style.color = "#00e676";
+      }
+    }
+
+    async function buscarDocente(id) {
+      try {
+        const snap = await db.ref("docentes/" + id).once("value");
+        if (snap.exists()) {
+          return snap.val();
+        }
+      } catch (_) {}
+
+      try {
+        const cached = JSON.parse(localStorage.getItem(CACHE_DOCENTES_KEY) || "null");
+        if (cached && cached[id]) {
+          return cached[id];
+        }
+      } catch (_) {}
+
+      return DOCENTES_RESPALDO[id] || null;
+    }
+
+    async function iniciarSesion() {
+      ocultarError();
+      const id = document.getElementById("docenteId").value.trim();
+      const pin = document.getElementById("docentePin").value.trim();
+      const btn = document.getElementById("btnAcceder");
+
+      if (!id || !pin) {
+        mostrarError("Ingresa tu ID de docente y tu PIN.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "VERIFICANDO...";
+
+      try {
+        const docente = await buscarDocente(id);
+        if (!docente) {
+          mostrarError("ID de docente no encontrado.");
+          return;
+        }
+        if (docente.activo === false) {
+          mostrarError("Este usuario está desactivado.");
+          return;
+        }
+        if (String(docente.pin || "").trim() !== pin) {
+          mostrarError("PIN incorrecto.");
+          return;
+        }
+
+        const semillaLimpia = String(docente.semilla || "").trim().toUpperCase();
+        if (!base32ToBytes(semillaLimpia).length) {
+          mostrarError("El usuario no tiene una semilla Base32 válida configurada.");
+          return;
+        }
+
+        semillaActiva = semillaLimpia;
+        document.getElementById("usuarioInfo").innerText = `ID ${id} - ${docente.nombre || "DOCENTE"}`;
+        document.getElementById("loginView").style.display = "none";
+        document.getElementById("tokenView").style.display = "block";
+
+        actualizarTOTP();
+        if (intervaloToken) clearInterval(intervaloToken);
+        intervaloToken = setInterval(actualizarTOTP, 1000);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "ACCEDER";
+      }
+    }
+
+    function cerrarSesion() {
+      semillaActiva = "";
+      if (intervaloToken) {
+        clearInterval(intervaloToken);
+        intervaloToken = null;
+      }
+      document.getElementById("docentePin").value = "";
+      document.getElementById("tokenView").style.display = "none";
+      document.getElementById("loginView").style.display = "block";
+      ocultarError();
+    }
+
+    document.getElementById("docentePin").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") iniciarSesion();
+    });
+  </script>
+</body>
+</html>
