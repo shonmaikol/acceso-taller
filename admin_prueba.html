@@ -36,11 +36,13 @@
     .status-badge { padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: 700; }
     .badge-online { background: #238636; color: #fff; }
     .badge-offline { background: #da3633; color: #fff; }
+    .badge-emergency { background: #b62324; color: #fff; border: 1px solid #ff7b72; }
     .btn-logout { padding: 6px 12px; background: transparent; border: 1px solid #30363d; border-radius: 6px; color: #8b949e; font-size: 0.82rem; cursor: pointer; }
     .btn-logout:hover { border-color: #f85149; color: #f85149; }
 
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 28px; }
     .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 18px; }
+    .card.card-emergency { border-color: #f85149; background: #261215; }
     .card h3 { font-size: 0.8rem; color: #8b949e; text-transform: uppercase; margin-bottom: 8px; }
     .metric { font-size: 1.8rem; font-weight: 700; color: #58a6ff; font-family: monospace; }
     .unit { font-size: 1rem; color: #8b949e; }
@@ -50,6 +52,8 @@
     th, td { padding: 12px 14px; text-align: left; font-size: 0.85rem; border-bottom: 1px solid #21262d; }
     th { background: #21262d; color: #8b949e; font-weight: 600; text-transform: uppercase; }
     tr:hover { background: #1c2128; }
+    .tag-emerg { color: #ff7b72; font-weight: 700; }
+    .tag-normal { color: #8b949e; }
 
     /* Panel Gráfico Interactivo */
     .stats-panel { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; margin-bottom: 28px; }
@@ -104,14 +108,14 @@
         <a href="./index.html" class="nav-link nav-token">Generador Token</a>
         <a href="./dashboard.html" class="nav-link nav-dash">Dashboard</a>
         <span id="adminNombreTag" class="admin-tag">Admin: 99</span>
-        <div id="estacionBadge" class="status-badge badge-offline">ESTACIÓN DESCONECTADA</div>
+        <div id="estacionBadge" class="status-badge badge-offline">ESTACIÓN EN REPOSO</div>
         <button class="btn-logout" onclick="logoutAdmin()">Cerrar sesión</button>
       </div>
     </header>
 
     <h2 class="section-title">Telemetría en Vivo (Estación 01 - Prototipo)</h2>
     <div class="grid">
-      <div class="card">
+      <div id="cardEstado" class="card">
         <h3>Estado Operativo</h3>
         <div id="valEstado" class="metric" style="color: #f85149;">REPOSO</div>
       </div>
@@ -185,10 +189,11 @@
           <th>Nombre</th>
           <th>Duración (seg)</th>
           <th>Consumo (kWh)</th>
+          <th>Motivo</th>
         </tr>
       </thead>
       <tbody id="tablaHistorial">
-        <tr><td colspan="6" style="text-align: center; color: #8b949e;">Cargando registros...</td></tr>
+        <tr><td colspan="7" style="text-align: center; color: #8b949e;">Cargando registros...</td></tr>
       </tbody>
     </table>
 
@@ -367,7 +372,7 @@
         const clave = normalizarFechaLocal(s.fecha);
         if (clave && mapaDias.has(clave)) {
           const item = mapaDias.get(clave);
-          item.kwh += Number(s.kwh_consumidos || 0);
+          item.kwh += Number(s.kwh_consumidos || s.energia_kwh || 0);
           const seg = Number(s.duracion_seg);
           const hrs = !isNaN(seg) && seg > 0 ? seg / 3600 : Number(s.duracion_horas || 0);
           item.horas += hrs;
@@ -485,7 +490,13 @@
         const data = snapshot.val();
         if (!data) return;
 
-        document.getElementById("valEstado").innerText = data.estado || "REPOSO";
+        const estadoRaw = String(data.estado || "REPOSO").toUpperCase();
+        const esEmergencia =
+          data.paro_emergencia === true ||
+          estadoRaw === "EMERGENCIA" ||
+          estadoRaw === "PARADA_EMERGENCIA";
+
+        document.getElementById("valEstado").innerText = esEmergencia ? "EMERGENCIA" : (data.estado || "REPOSO");
         document.getElementById("valDocente").innerText = data.docente_activo || "NINGUNO";
         document.getElementById("valVoltaje").innerText = Number(data.voltaje_v || 0).toFixed(1);
         document.getElementById("valCorriente").innerText = Number(data.corriente_a || 0).toFixed(2);
@@ -500,14 +511,24 @@
         document.getElementById("valHorometro").innerText = horoVal.toFixed(2);
 
         const badge = document.getElementById("estacionBadge");
-        if (data.estado === "ENERGIZADA") {
+        const cardEstado = document.getElementById("cardEstado");
+        const valEstado = document.getElementById("valEstado");
+
+        cardEstado.classList.remove("card-emergency");
+
+        if (esEmergencia) {
+          badge.className = "status-badge badge-emergency";
+          badge.innerText = "PARADA DE EMERGENCIA";
+          cardEstado.classList.add("card-emergency");
+          valEstado.style.color = "#ff7b72";
+        } else if (estadoRaw === "ENERGIZADA") {
           badge.className = "status-badge badge-online";
           badge.innerText = "ESTACIÓN EN SERVICIO";
-          document.getElementById("valEstado").style.color = "#3fb950";
+          valEstado.style.color = "#3fb950";
         } else {
           badge.className = "status-badge badge-offline";
           badge.innerText = "ESTACIÓN EN REPOSO";
-          document.getElementById("valEstado").style.color = "#f85149";
+          valEstado.style.color = "#f85149";
         }
       });
 
@@ -517,21 +538,26 @@
         sesionesReales = snapshot.val();
 
         if (!sesionesReales) {
-          tbody.innerHTML = `<tr><td colspan="6" style="text-align: center;">No hay sesiones registradas</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align: center;">No hay sesiones registradas</td></tr>`;
           actualizarGrafico();
           return;
         }
 
         Object.keys(sesionesReales).reverse().forEach(key => {
           const s = sesionesReales[key];
+          const motivo = String(s.motivo_corte || s.motivo || "NORMAL").toUpperCase();
+          const esMotivoEmerg = motivo.includes("EMERG");
+          const kwhVal = Number(s.kwh_consumidos !== undefined ? s.kwh_consumidos : (s.energia_kwh || 0));
+
           const row = `
             <tr>
               <td>${s.fecha || "-"}</td>
               <td>${s.hora || "-"}</td>
-              <td>${s.docente_id || "-"}</td>
-              <td>${s.docente_nombre || "-"}</td>
+              <td>${s.docente_id || s.id_docente || "-"}</td>
+              <td>${s.docente_nombre || s.docente || "-"}</td>
               <td>${s.duracion_seg || 0}</td>
-              <td>${Number(s.kwh_consumidos || 0).toFixed(3)}</td>
+              <td>${kwhVal.toFixed(3)}</td>
+              <td class="${esMotivoEmerg ? "tag-emerg" : "tag-normal"}">${motivo}</td>
             </tr>
           `;
           tbody.innerHTML += row;
