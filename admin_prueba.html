@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,71 +10,128 @@
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    :root {
+      --bg-main: #0f1216;
+      --bg-elevated: #161b22;
+      --bg-subtle: #21262d;
+      --bg-input: #0d1117;
+      --bg-hover: #1c2128;
+      --bg-emerg-card: #261215;
+      --border-main: #30363d;
+      --border-subtle: #21262d;
+      --text-main: #e6edf3;
+      --text-heading: #f0f6fc;
+      --text-muted: #8b949e;
+      --text-control: #c9d1d9;
+      --accent-blue: #58a6ff;
+      --accent-green: #3fb950;
+      --accent-red: #f85149;
+      --accent-emerg: #ff7b72;
+      --accent-amber: #d29922;
+      --btn-primary: #238636;
+      --btn-primary-hover: #2ea043;
+      --btn-active: #1f6feb;
+      --grid-line: rgba(255, 255, 255, 0.06);
+      --bar-fill: rgba(88, 166, 255, 0.55);
+      --line-fill: rgba(63, 185, 80, 0.18);
+      --shadow-login: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    html[data-theme="light"] {
+      --bg-main: #f4f6f9;
+      --bg-elevated: #ffffff;
+      --bg-subtle: #eef2f6;
+      --bg-input: #f8fafc;
+      --bg-hover: #f1f5f9;
+      --bg-emerg-card: #fef2f2;
+      --border-main: #d0d7de;
+      --border-subtle: #e2e8f0;
+      --text-main: #1f2328;
+      --text-heading: #0f172a;
+      --text-muted: #57606a;
+      --text-control: #24292f;
+      --accent-blue: #0969da;
+      --accent-green: #1a7f37;
+      --accent-red: #cf222e;
+      --accent-emerg: #b91c1c;
+      --accent-amber: #9a6700;
+      --btn-primary: #1f883d;
+      --btn-primary-hover: #1a7f37;
+      --btn-active: #0969da;
+      --grid-line: rgba(15, 23, 42, 0.08);
+      --bar-fill: rgba(9, 105, 218, 0.35);
+      --line-fill: rgba(26, 127, 55, 0.14);
+      --shadow-login: 0 10px 25px rgba(15, 23, 42, 0.12);
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: #0f1216; color: #e6edf3; padding: 24px; }
+    body { background-color: var(--bg-main); color: var(--text-main); padding: 24px; transition: background-color 0.2s ease, color 0.2s ease; }
 
     /* Pantalla de Login Administrador */
     #loginScreen { min-height: 85vh; display: flex; justify-content: center; align-items: center; }
-    .login-card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 28px; width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
-    .login-card h2 { font-size: 1.2rem; color: #f85149; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
-    .login-card p { font-size: 0.82rem; color: #8b949e; margin-bottom: 20px; }
-    .btn-login { width: 100%; padding: 10px 16px; background: #238636; border: none; border-radius: 6px; color: #fff; font-weight: 600; cursor: pointer; margin-top: 6px; }
-    .btn-login:hover { background: #2ea043; }
+    .login-card { background: var(--bg-elevated); border: 1px solid var(--border-main); border-radius: 12px; padding: 28px; width: 100%; max-width: 360px; box-shadow: var(--shadow-login); }
+    .login-card h2 { font-size: 1.2rem; color: var(--accent-red); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+    .login-card p { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 20px; }
+    .btn-login { width: 100%; padding: 10px 16px; background: var(--btn-primary); border: none; border-radius: 6px; color: #fff; font-weight: 600; cursor: pointer; margin-top: 6px; }
+    .btn-login:hover { background: var(--btn-primary-hover); }
     .btn-login:disabled { opacity: 0.6; cursor: not-allowed; }
-    .login-error { color: #f85149; font-size: 0.8rem; margin-top: 10px; display: none; }
+    .login-error { color: var(--accent-red); font-size: 0.8rem; margin-top: 10px; display: none; }
 
     /* Panel Principal */
     #appScreen { display: none; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid #30363d; padding-bottom: 16px; margin-bottom: 24px; }
-    h1 { font-size: 1.4rem; color: #f85149; text-transform: uppercase; letter-spacing: 1px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border-main); padding-bottom: 16px; margin-bottom: 24px; }
+    h1 { font-size: 1.4rem; color: var(--accent-red); text-transform: uppercase; letter-spacing: 1px; }
     .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .admin-tag { font-size: 0.8rem; color: #8b949e; }
-    .nav-link { padding: 6px 12px; background: #21262d; border: 1px solid #30363d; border-radius: 6px; font-size: 0.82rem; font-weight: 600; text-decoration: none; }
-    .nav-link:hover { border-color: #58a6ff; background: #262c36; }
-    .nav-token { color: #58a6ff; }
-    .nav-dash { color: #3fb950; }
+    .admin-tag { font-size: 0.8rem; color: var(--text-muted); }
+    .nav-link { padding: 6px 12px; background: var(--bg-subtle); border: 1px solid var(--border-main); border-radius: 6px; font-size: 0.82rem; font-weight: 600; text-decoration: none; }
+    .nav-link:hover { border-color: var(--accent-blue); background: var(--bg-hover); }
+    .nav-token { color: var(--accent-blue); }
+    .nav-dash { color: var(--accent-green); }
     .status-badge { padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; font-weight: 700; }
     .badge-online { background: #238636; color: #fff; }
     .badge-offline { background: #da3633; color: #fff; }
     .badge-emergency { background: #b62324; color: #fff; border: 1px solid #ff7b72; }
-    .btn-logout { padding: 6px 12px; background: transparent; border: 1px solid #30363d; border-radius: 6px; color: #8b949e; font-size: 0.82rem; cursor: pointer; }
-    .btn-logout:hover { border-color: #f85149; color: #f85149; }
+    .btn-theme { padding: 6px 12px; background: var(--bg-subtle); border: 1px solid var(--border-main); border-radius: 6px; color: var(--text-control); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .btn-theme:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .btn-logout { padding: 6px 12px; background: transparent; border: 1px solid var(--border-main); border-radius: 6px; color: var(--text-muted); font-size: 0.82rem; cursor: pointer; }
+    .btn-logout:hover { border-color: var(--accent-red); color: var(--accent-red); }
 
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 28px; }
-    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 18px; }
-    .card.card-emergency { border-color: #f85149; background: #261215; }
-    .card h3 { font-size: 0.8rem; color: #8b949e; text-transform: uppercase; margin-bottom: 8px; }
-    .metric { font-size: 1.8rem; font-weight: 700; color: #58a6ff; font-family: monospace; }
-    .unit { font-size: 1rem; color: #8b949e; }
+    .card { background: var(--bg-elevated); border: 1px solid var(--border-main); border-radius: 10px; padding: 18px; }
+    .card.card-emergency { border-color: var(--accent-red); background: var(--bg-emerg-card); }
+    .card h3 { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px; }
+    .metric { font-size: 1.8rem; font-weight: 700; color: var(--accent-blue); font-family: monospace; }
+    .unit { font-size: 1rem; color: var(--text-muted); }
 
-    .section-title { font-size: 1.1rem; margin-bottom: 14px; color: #f0f6fc; }
-    table { width: 100%; border-collapse: collapse; background: #161b22; border-radius: 8px; overflow: hidden; margin-bottom: 28px; }
-    th, td { padding: 12px 14px; text-align: left; font-size: 0.85rem; border-bottom: 1px solid #21262d; }
-    th { background: #21262d; color: #8b949e; font-weight: 600; text-transform: uppercase; }
-    tr:hover { background: #1c2128; }
-    .tag-emerg { color: #ff7b72; font-weight: 700; }
-    .tag-normal { color: #8b949e; }
+    .section-title { font-size: 1.1rem; margin-bottom: 14px; color: var(--text-heading); }
+    .table-wrap { width: 100%; overflow-x: auto; margin-bottom: 28px; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; background: var(--bg-elevated); border: 1px solid var(--border-main); border-radius: 8px; overflow: hidden; }
+    th, td { padding: 12px 14px; text-align: left; font-size: 0.85rem; border-bottom: 1px solid var(--border-subtle); }
+    th { background: var(--bg-subtle); color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+    tr:hover { background: var(--bg-hover); }
+    .tag-emerg { color: var(--accent-emerg); font-weight: 700; }
+    .tag-normal { color: var(--text-muted); }
 
     /* Panel Gráfico Interactivo */
-    .stats-panel { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; margin-bottom: 28px; }
+    .stats-panel { background: var(--bg-elevated); border: 1px solid var(--border-main); border-radius: 12px; padding: 20px; margin-bottom: 28px; }
     .stats-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     .stats-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .range-btn { padding: 8px 14px; border-radius: 8px; border: 1px solid #30363d; background: #21262d; color: #c9d1d9; cursor: pointer; font-weight: 600; font-size: 0.82rem; }
-    .range-btn.active { border-color: #58a6ff; background: #1f6feb; color: #fff; }
-    .view-select { padding: 8px 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3; font-weight: 600; font-size: 0.82rem; }
+    .range-btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-main); background: var(--bg-subtle); color: var(--text-control); cursor: pointer; font-weight: 600; font-size: 0.82rem; }
+    .range-btn.active { border-color: var(--accent-blue); background: var(--btn-active); color: #fff; }
+    .view-select { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-main); background: var(--bg-input); color: var(--text-main); font-weight: 600; font-size: 0.82rem; }
     .stats-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .summary-card { background: #0d1117; border: 1px solid #21262d; border-radius: 8px; padding: 12px; }
-    .summary-label { font-size: 0.78rem; color: #8b949e; }
+    .summary-card { background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 12px; }
+    .summary-label { font-size: 0.78rem; color: var(--text-muted); }
     .summary-val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; font-family: monospace; }
     .chart-container { position: relative; height: 320px; width: 100%; }
 
-    .form-box { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 20px; max-width: 500px; margin-bottom: 28px; }
+    .form-box { background: var(--bg-elevated); border: 1px solid var(--border-main); border-radius: 10px; padding: 20px; max-width: 500px; margin-bottom: 28px; }
     .form-group { margin-bottom: 12px; }
-    label { display: block; font-size: 0.75rem; color: #8b949e; margin-bottom: 4px; }
-    input { width: 100%; padding: 8px 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; color: #fff; outline: none; }
-    input:focus { border-color: #58a6ff; }
-    .btn-save { padding: 10px 16px; background: #238636; border: none; border-radius: 6px; color: #fff; font-weight: 600; cursor: pointer; }
-    .btn-save:hover { background: #2ea043; }
+    label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; }
+    input { width: 100%; padding: 8px 10px; background: var(--bg-input); border: 1px solid var(--border-main); border-radius: 6px; color: var(--text-main); outline: none; }
+    input:focus { border-color: var(--accent-blue); }
+    .btn-save { padding: 10px 16px; background: var(--btn-primary); border: none; border-radius: 6px; color: #fff; font-weight: 600; cursor: pointer; }
+    .btn-save:hover { background: var(--btn-primary-hover); }
   </style>
 </head>
 <body>
@@ -82,7 +139,10 @@
   <!-- VISTA DE LOGIN DEL ADMINISTRADOR (ID 99 en Firebase) -->
   <div id="loginScreen">
     <div class="login-card">
-      <h2>Acceso Administrador</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+        <h2 style="margin-bottom:0;">Acceso Administrador</h2>
+        <button type="button" class="btn-theme" onclick="alternarTema()">☀️ / 🌙</button>
+      </div>
       <p>Panel de Supervisión IIoT - Taller INACAP</p>
       <div class="form-group">
         <label for="adminUser">ID / USUARIO ADMIN</label>
@@ -102,11 +162,12 @@
     <header>
       <div>
         <h1>Panel de Supervisión IIoT - Taller INACAP</h1>
-        <p style="font-size: 0.8rem; color: #8b949e;">Monitoreo de Energía y Control de Activos</p>
+        <p style="font-size: 0.8rem; color: var(--text-muted);">Monitoreo de Energía y Control de Activos</p>
       </div>
       <div class="header-actions">
         <a href="./index.html" class="nav-link nav-token">Generador Token</a>
         <a href="./dashboard.html" class="nav-link nav-dash">Dashboard</a>
+        <button type="button" id="btnTema" class="btn-theme" onclick="alternarTema()">Tema Claro</button>
         <span id="adminNombreTag" class="admin-tag">Admin: 99</span>
         <div id="estacionBadge" class="status-badge badge-offline">ESTACIÓN EN REPOSO</div>
         <button class="btn-logout" onclick="logoutAdmin()">Cerrar sesión</button>
@@ -117,11 +178,11 @@
     <div class="grid">
       <div id="cardEstado" class="card">
         <h3>Estado Operativo</h3>
-        <div id="valEstado" class="metric" style="color: #f85149;">REPOSO</div>
+        <div id="valEstado" class="metric" style="color: var(--accent-red);">REPOSO</div>
       </div>
       <div class="card">
         <h3>Docente en Turno</h3>
-        <div id="valDocente" class="metric" style="font-size: 1.2rem; color: #f0f6fc;">NINGUNO</div>
+        <div id="valDocente" class="metric" style="font-size: 1.2rem; color: var(--text-heading);">NINGUNO</div>
       </div>
       <div class="card">
         <h3>Voltaje de Línea</h3>
@@ -146,7 +207,7 @@
       <div class="stats-header">
         <div>
           <h2 class="section-title" style="margin-bottom: 4px;">Consumo de Energía y Tiempo de Uso</h2>
-          <p style="font-size: 0.82rem; color: #8b949e;" id="subtituloStats">Datos reales registrados en Firebase (/historial_sesiones)</p>
+          <p style="font-size: 0.82rem; color: var(--text-muted);" id="subtituloStats">Datos reales registrados en Firebase (/historial_sesiones)</p>
         </div>
         <div class="stats-controls">
           <button type="button" id="btn7d" class="range-btn active" onclick="cambiarRango(7)">Última semana (7d)</button>
@@ -156,21 +217,26 @@
             <option value="energia">Solo Energía (kWh)</option>
             <option value="tiempo">Solo Tiempo de Uso (h)</option>
           </select>
+          <select id="selectorOffset" class="view-select" onchange="refrescarTodoConHoraVisual()" title="Desfase visual respecto a la hora UTC guardada">
+            <option value="-3" selected>Hora visual: UTC-3</option>
+            <option value="-4">Hora visual: UTC-4</option>
+            <option value="0">Hora visual: UTC+0</option>
+          </select>
         </div>
       </div>
 
       <div class="stats-summary">
         <div class="summary-card">
           <div class="summary-label">Energía acumulada</div>
-          <div class="summary-val" id="resumenEnergia" style="color: #58a6ff;">0.000 kWh</div>
+          <div class="summary-val" id="resumenEnergia" style="color: var(--accent-blue);">0.000 kWh</div>
         </div>
         <div class="summary-card">
           <div class="summary-label">Tiempo total de uso</div>
-          <div class="summary-val" id="resumenTiempo" style="color: #3fb950;">0.00 h</div>
+          <div class="summary-val" id="resumenTiempo" style="color: var(--accent-green);">0.00 h</div>
         </div>
         <div class="summary-card">
           <div class="summary-label">Promedio diario de uso</div>
-          <div class="summary-val" id="resumenPromedio" style="color: #d29922;">0.00 h/día</div>
+          <div class="summary-val" id="resumenPromedio" style="color: var(--accent-amber);">0.00 h/día</div>
         </div>
       </div>
 
@@ -180,22 +246,24 @@
     </section>
 
     <h2 class="section-title">Auditoría Histórica de Sesiones</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>Fecha</th>
-          <th>Hora</th>
-          <th>ID Docente</th>
-          <th>Nombre</th>
-          <th>Duración (seg)</th>
-          <th>Consumo (kWh)</th>
-          <th>Motivo</th>
-        </tr>
-      </thead>
-      <tbody id="tablaHistorial">
-        <tr><td colspan="7" style="text-align: center; color: #8b949e;">Cargando registros...</td></tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Hora</th>
+            <th>ID Docente</th>
+            <th>Nombre</th>
+            <th>Duración (seg)</th>
+            <th>Consumo (kWh)</th>
+            <th>Motivo</th>
+          </tr>
+        </thead>
+        <tbody id="tablaHistorial">
+          <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">Cargando registros...</td></tr>
+        </tbody>
+      </table>
+    </div>
 
     <h2 class="section-title">Registrar Nuevo Docente (Solo Admin)</h2>
     <div class="form-box">
@@ -222,6 +290,7 @@
   <script>
     const ADMIN_ID = "99";
     const SESSION_KEY = "inacap_admin_99_auth";
+    const THEME_KEY = "inacap_admin_theme";
 
     let isAdminAuthenticated = false;
     let dbListenersStarted = false;
@@ -234,6 +303,106 @@
     };
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
+
+    function obtenerOffsetHoras() {
+      const sel = document.getElementById("selectorOffset");
+      return sel ? Number(sel.value) : -3;
+    }
+
+    function cssVar(nombre) {
+      return getComputedStyle(document.documentElement).getPropertyValue(nombre).trim();
+    }
+
+    function aplicarTema(tema) {
+      const esClaro = tema === "light";
+      document.documentElement.setAttribute("data-theme", esClaro ? "light" : "dark");
+      localStorage.setItem(THEME_KEY, esClaro ? "light" : "dark");
+      const btn = document.getElementById("btnTema");
+      if (btn) btn.textContent = esClaro ? "Tema Oscuro" : "Tema Claro";
+      if (chartInstance || document.getElementById("graficoUsoEnergia")) {
+        actualizarGrafico();
+      }
+    }
+
+    function alternarTema() {
+      const actual = document.documentElement.getAttribute("data-theme") || "dark";
+      aplicarTema(actual === "dark" ? "light" : "dark");
+    }
+
+    // Convierte fecha/hora UTC almacenada en Firebase solo para visualización en el dashboard
+    function formatearFechaHoraVisual(fechaStr, horaStr, offsetHoras = -3) {
+      if (!fechaStr || !horaStr) {
+        return { fecha: fechaStr || "-", hora: horaStr || "-" };
+      }
+
+      const partesFecha = String(fechaStr).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      const partesHora = String(horaStr).trim().match(/^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/);
+
+      if (!partesFecha || !partesHora) {
+        return { fecha: fechaStr, hora: horaStr };
+      }
+
+      const anio = Number(partesFecha[1]);
+      const mes = Number(partesFecha[2]) - 1;
+      const dia = Number(partesFecha[3]);
+      const hh = Number(partesHora[1]);
+      const mm = Number(partesHora[2]);
+      const ss = Number(partesHora[3] || 0);
+
+      const utcMs = Date.UTC(anio, mes, dia, hh, mm, ss);
+      const ajustada = new Date(utcMs + Number(offsetHoras) * 3600 * 1000);
+
+      const yOut = ajustada.getUTCFullYear();
+      const mOut = String(ajustada.getUTCMonth() + 1).padStart(2, "0");
+      const dOut = String(ajustada.getUTCDate()).padStart(2, "0");
+      const hhOut = String(ajustada.getUTCHours()).padStart(2, "0");
+      const mmOut = String(ajustada.getUTCMinutes()).padStart(2, "0");
+      const ssOut = String(ajustada.getUTCSeconds()).padStart(2, "0");
+
+      return {
+        fecha: `${yOut}-${mOut}-${dOut}`,
+        hora: `${hhOut}:${mmOut}:${ssOut}`
+      };
+    }
+
+    function renderizarTablaHistorial() {
+      const tbody = document.getElementById("tablaHistorial");
+      if (!tbody) return;
+      tbody.innerHTML = "";
+
+      if (!sesionesReales) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No hay sesiones registradas</td></tr>`;
+        return;
+      }
+
+      const offset = obtenerOffsetHoras();
+
+      Object.keys(sesionesReales).reverse().forEach(key => {
+        const s = sesionesReales[key];
+        const motivo = String(s.motivo_corte || s.motivo || "NORMAL").toUpperCase();
+        const esMotivoEmerg = motivo.includes("EMERG");
+        const kwhVal = Number(s.kwh_consumidos !== undefined ? s.kwh_consumidos : (s.energia_kwh || 0));
+        const visualFH = formatearFechaHoraVisual(s.fecha, s.hora, offset);
+
+        const row = `
+          <tr>
+            <td>${visualFH.fecha}</td>
+            <td>${visualFH.hora}</td>
+            <td>${s.docente_id || s.id_docente || "-"}</td>
+            <td>${s.docente_nombre || s.docente || "-"}</td>
+            <td>${s.duracion_seg || 0}</td>
+            <td>${kwhVal.toFixed(3)}</td>
+            <td class="${esMotivoEmerg ? "tag-emerg" : "tag-normal"}">${motivo}</td>
+          </tr>
+        `;
+        tbody.innerHTML += row;
+      });
+    }
+
+    function refrescarTodoConHoraVisual() {
+      renderizarTablaHistorial();
+      actualizarGrafico();
+    }
 
     function mostrarErrorLogin(mensaje) {
       const err = document.getElementById("loginError");
@@ -353,6 +522,7 @@
     function agruparSesionesFirebase(sesionesObj, dias) {
       const mapaDias = new Map();
       const hoy = new Date();
+      const offset = obtenerOffsetHoras();
 
       for (let i = dias - 1; i >= 0; i--) {
         const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - i);
@@ -369,10 +539,11 @@
 
       Object.values(sesionesObj || {}).forEach((s) => {
         if (!s) return;
-        const clave = normalizarFechaLocal(s.fecha);
+        const visualFH = formatearFechaHoraVisual(s.fecha, s.hora, offset);
+        const clave = normalizarFechaLocal(visualFH.fecha);
         if (clave && mapaDias.has(clave)) {
           const item = mapaDias.get(clave);
-          item.kwh += Number(s.kwh_consumidos || s.energia_kwh || 0);
+          item.kwh += Number(s.kwh_consumidos !== undefined ? s.kwh_consumidos : (s.energia_kwh || 0));
           const seg = Number(s.duracion_seg);
           const hrs = !isNaN(seg) && seg > 0 ? seg / 3600 : Number(s.duracion_horas || 0);
           item.horas += hrs;
@@ -419,14 +590,22 @@
       document.getElementById("resumenTiempo").innerText = `${totalHoras.toFixed(2)} h`;
       document.getElementById("resumenPromedio").innerText = `${promedioHoras.toFixed(2)} h/día`;
 
+      const colorBlue = cssVar("--accent-blue");
+      const colorGreen = cssVar("--accent-green");
+      const colorMuted = cssVar("--text-muted");
+      const colorControl = cssVar("--text-control");
+      const colorGrid = cssVar("--grid-line");
+      const barFill = cssVar("--bar-fill");
+      const lineFill = cssVar("--line-fill");
+
       const datasets = [];
       if (vista === "ambos" || vista === "energia") {
         datasets.push({
           type: "bar",
           label: "Energía (kWh)",
           data: datos.energia,
-          backgroundColor: "rgba(88, 166, 255, 0.55)",
-          borderColor: "#58a6ff",
+          backgroundColor: barFill,
+          borderColor: colorBlue,
           borderWidth: 1,
           borderRadius: 4,
           yAxisID: "yEnergia"
@@ -437,8 +616,8 @@
           type: "line",
           label: "Tiempo de uso (h)",
           data: datos.tiempoHoras,
-          borderColor: "#3fb950",
-          backgroundColor: "rgba(63, 185, 80, 0.18)",
+          borderColor: colorGreen,
+          backgroundColor: lineFill,
           borderWidth: 2.5,
           tension: 0.3,
           fill: vista === "tiempo",
@@ -460,25 +639,25 @@
           maintainAspectRatio: false,
           interaction: { mode: "index", intersect: false },
           plugins: {
-            legend: { labels: { color: "#c9d1d9" } }
+            legend: { labels: { color: colorControl } }
           },
           scales: {
-            x: { ticks: { color: "#8b949e" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            x: { ticks: { color: colorMuted }, grid: { color: colorGrid } },
             yEnergia: {
               display: vista === "ambos" || vista === "energia",
               position: "left",
               beginAtZero: true,
-              title: { display: true, text: "Energía (kWh)", color: "#58a6ff" },
-              ticks: { color: "#58a6ff" },
-              grid: { color: "rgba(255,255,255,0.05)" }
+              title: { display: true, text: "Energía (kWh)", color: colorBlue },
+              ticks: { color: colorBlue },
+              grid: { color: colorGrid }
             },
             yTiempo: {
               display: vista === "ambos" || vista === "tiempo",
               position: vista === "ambos" ? "right" : "left",
               beginAtZero: true,
-              title: { display: true, text: "Tiempo (horas)", color: "#3fb950" },
-              ticks: { color: "#3fb950" },
-              grid: { drawOnChartArea: vista !== "ambos", color: "rgba(255,255,255,0.05)" }
+              title: { display: true, text: "Tiempo (horas)", color: colorGreen },
+              ticks: { color: colorGreen },
+              grid: { drawOnChartArea: vista !== "ambos", color: colorGrid }
             }
           }
         }
@@ -520,49 +699,21 @@
           badge.className = "status-badge badge-emergency";
           badge.innerText = "PARADA DE EMERGENCIA";
           cardEstado.classList.add("card-emergency");
-          valEstado.style.color = "#ff7b72";
+          valEstado.style.color = cssVar("--accent-emerg");
         } else if (estadoRaw === "ENERGIZADA") {
           badge.className = "status-badge badge-online";
           badge.innerText = "ESTACIÓN EN SERVICIO";
-          valEstado.style.color = "#3fb950";
+          valEstado.style.color = cssVar("--accent-green");
         } else {
           badge.className = "status-badge badge-offline";
           badge.innerText = "ESTACIÓN EN REPOSO";
-          valEstado.style.color = "#f85149";
+          valEstado.style.color = cssVar("--accent-red");
         }
       });
 
       db.ref("historial_sesiones").on("value", (snapshot) => {
-        const tbody = document.getElementById("tablaHistorial");
-        tbody.innerHTML = "";
         sesionesReales = snapshot.val();
-
-        if (!sesionesReales) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align: center;">No hay sesiones registradas</td></tr>`;
-          actualizarGrafico();
-          return;
-        }
-
-        Object.keys(sesionesReales).reverse().forEach(key => {
-          const s = sesionesReales[key];
-          const motivo = String(s.motivo_corte || s.motivo || "NORMAL").toUpperCase();
-          const esMotivoEmerg = motivo.includes("EMERG");
-          const kwhVal = Number(s.kwh_consumidos !== undefined ? s.kwh_consumidos : (s.energia_kwh || 0));
-
-          const row = `
-            <tr>
-              <td>${s.fecha || "-"}</td>
-              <td>${s.hora || "-"}</td>
-              <td>${s.docente_id || s.id_docente || "-"}</td>
-              <td>${s.docente_nombre || s.docente || "-"}</td>
-              <td>${s.duracion_seg || 0}</td>
-              <td>${kwhVal.toFixed(3)}</td>
-              <td class="${esMotivoEmerg ? "tag-emerg" : "tag-normal"}">${motivo}</td>
-            </tr>
-          `;
-          tbody.innerHTML += row;
-        });
-
+        renderizarTablaHistorial();
         actualizarGrafico();
       });
     }
@@ -602,6 +753,9 @@
         alert("Error al guardar: " + err.message);
       });
     }
+
+    const savedTheme = localStorage.getItem(THEME_KEY) || "dark";
+    aplicarTema(savedTheme);
 
     const savedSession = sessionStorage.getItem(SESSION_KEY);
     if (savedSession) {
